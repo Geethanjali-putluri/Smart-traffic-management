@@ -1,0 +1,6 @@
+{
+  "name": "SMARTFLOW AI – Intelligent Traffic Management System",
+  "description": "AI-powered smart-city traffic simulation, adaptive signal control, emergency green corridor coordination, incident management, and analytics platform for Innovision AP 2026.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
