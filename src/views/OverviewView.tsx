@@ -1,6 +1,7 @@
 import {
   ArrowRight,
   Siren,
+  Tag,
 } from 'lucide-react';
 import {
   Area,
@@ -12,13 +13,14 @@ import {
   YAxis,
 } from 'recharts';
 import { AlertFeed } from '../components/AlertFeed';
+import { EmergencyPreemptionBanner } from '../components/EmergencyPreemptionBanner';
 import { IntersectionCanvas } from '../components/IntersectionCanvas';
 import type { SimulationManager, SimulationSnapshot } from '../engine/simulationManager';
 import { getCongestionMeta, getOverallTrafficStatus } from '../engine/trafficAnalysis';
 import {
-  DIRECTIONS,
   DIRECTION_LABELS,
   PHASE_LABELS,
+  getActiveDirections,
   isEmergencyVehicle,
 } from '../engine/types';
 import type { NavSectionId } from '../types/nav';
@@ -31,8 +33,13 @@ interface OverviewViewProps {
 
 export function OverviewView({ manager, snapshot, onNavigate }: OverviewViewProps) {
   const ix = snapshot.activeIntersection;
-  const overall = getOverallTrafficStatus(ix.roadMetrics);
+  const activeDirs = getActiveDirections(ix.junctionType);
+  const overall = getOverallTrafficStatus(ix.roadMetrics, ix.junctionType);
   const overallMeta = getCongestionMeta(overall.level);
+  const dispatchDir = activeDirs[0];
+  const preemptedNode = snapshot.intersections.find(
+    (item) => item.signal.emergencyOverride && item.signal.emergencyDirection,
+  );
   const emergencyActive = snapshot.intersections.reduce(
     (sum, item) => sum + item.vehicles.filter((v) => isEmergencyVehicle(v.type)).length,
     0,
@@ -51,8 +58,14 @@ export function OverviewView({ manager, snapshot, onNavigate }: OverviewViewProp
 
   return (
     <div className="space-y-6">
-      {/* Emergency banner if active */}
-      {(emergencyActive > 0 || snapshot.corridor.active) && (
+      {/* Emergency preemption banner if active */}
+      {preemptedNode && preemptedNode.signal.emergencyDirection ? (
+        <EmergencyPreemptionBanner
+          direction={preemptedNode.signal.emergencyDirection}
+          intersectionName={preemptedNode.name}
+          stage={preemptedNode.signal.stage}
+        />
+      ) : (emergencyActive > 0 || snapshot.corridor.active) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3">
           <div className="flex items-center gap-2.5 text-sm text-red-200">
             <Siren className="h-4 w-4 text-red-400 shrink-0" />
@@ -97,7 +110,7 @@ export function OverviewView({ manager, snapshot, onNavigate }: OverviewViewProp
         <div className="rounded-xl border border-[#1e2640] bg-[#101423] p-4">
           <p className="text-xs text-slate-400">Congested Roads</p>
           <p className={`mt-1.5 font-mono tabular-nums text-2xl font-bold ${overall.congestedRoads >= 2 ? 'text-orange-400' : 'text-slate-100'}`}>
-            {overall.congestedRoads} / 4
+            {overall.congestedRoads} / {overall.totalRoads}
           </p>
           <p className="mt-1 text-[11px] text-slate-500">
             Incidents active: <span className="font-mono tabular-nums text-slate-300">{activeIncidentsCount}</span>
@@ -147,14 +160,30 @@ export function OverviewView({ manager, snapshot, onNavigate }: OverviewViewProp
                 {ix.zone} · {ix.controlMode === 'adaptive' ? 'AI Adaptive Control' : 'Fixed-Time Control'}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('simulation')}
-              className="flex items-center gap-1 text-xs font-medium text-cyan-400 hover:text-cyan-300 cursor-pointer whitespace-nowrap"
-            >
-              <span>Full Controls</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
+            <div className="flex items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => manager.toggleVehicleLabels()}
+                aria-pressed={snapshot.config.showVehicleLabels}
+                title="Toggle floating vehicle labels"
+                className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium cursor-pointer transition-colors whitespace-nowrap ${
+                  snapshot.config.showVehicleLabels
+                    ? 'border-cyan-500/35 bg-cyan-500/12 text-cyan-300'
+                    : 'border-[#1e2640] bg-[#141a2d] text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Tag className="h-3 w-3" />
+                <span>Labels</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('simulation')}
+                className="flex items-center gap-1 text-xs font-medium text-cyan-400 hover:text-cyan-300 cursor-pointer whitespace-nowrap"
+              >
+                <span>Full Controls</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
           <div className="flex-1 flex items-center justify-center max-w-[460px] mx-auto w-full">
             <IntersectionCanvas manager={manager} intersectionId={ix.id} compact />
@@ -237,7 +266,7 @@ export function OverviewView({ manager, snapshot, onNavigate }: OverviewViewProp
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {DIRECTIONS.map((dir) => {
+              {activeDirs.map((dir) => {
                 const m = ix.roadMetrics[dir];
                 const meta = getCongestionMeta(m.congestion);
                 return (
@@ -291,12 +320,12 @@ export function OverviewView({ manager, snapshot, onNavigate }: OverviewViewProp
               <button
                 type="button"
                 onClick={() => {
-                  manager.addManualVehicle('N', 'ambulance');
+                  manager.addManualVehicle(dispatchDir, 'ambulance');
                   onNavigate('simulation');
                 }}
                 className="rounded-lg border border-red-500/35 bg-red-500/12 px-3 py-2.5 text-xs font-semibold text-red-300 hover:bg-red-500/20 transition-colors cursor-pointer text-left"
               >
-                Dispatch Ambulance (North)
+                Dispatch Ambulance ({DIRECTION_LABELS[dispatchDir]})
               </button>
               <button
                 type="button"

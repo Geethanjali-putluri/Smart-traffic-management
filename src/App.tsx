@@ -30,6 +30,9 @@ export default function App() {
     (sum, ix) => sum + ix.incidents.filter((i) => i.active).length,
     0,
   );
+  const preemptionActive = snapshot.intersections.some(
+    (ix) => ix.signal.emergencyOverride && ix.signal.emergencyDirection !== null,
+  );
 
   const renderSection = () => {
     switch (activeSection) {
@@ -75,6 +78,7 @@ export default function App() {
         onCloseMobile={() => setMobileMenuOpen(false)}
         emergencyCount={emergencyCount + (snapshot.corridor.active ? 1 : 0)}
         incidentCount={incidentCount}
+        preemptionActive={preemptionActive}
       />
 
       <div className="flex-1 min-w-0 flex flex-col">

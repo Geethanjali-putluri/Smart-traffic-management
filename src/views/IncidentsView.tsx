@@ -1,12 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Navigation } from 'lucide-react';
 import type { SimulationManager, SimulationSnapshot } from '../engine/simulationManager';
 import {
-  DIRECTIONS,
   DIRECTION_LABELS,
   type Direction,
   type IncidentType,
   formatClock,
+  getActiveDirections,
 } from '../engine/types';
 
 interface IncidentsViewProps {
@@ -16,8 +16,19 @@ interface IncidentsViewProps {
 
 export function IncidentsView({ manager, snapshot }: IncidentsViewProps) {
   const [targetIx, setTargetIx] = useState<string>(snapshot.activeIntersectionId);
+  const targetNode =
+    snapshot.intersections.find((ix) => ix.id === targetIx) ?? snapshot.activeIntersection;
+  const activeDirs = getActiveDirections(targetNode.junctionType);
   const [direction, setDirection] = useState<Direction>('E');
   const [incType, setIncType] = useState<IncidentType>('accident');
+
+  useEffect(() => {
+    if (!activeDirs.includes(direction)) {
+      setDirection(activeDirs[0]);
+    }
+  }, [activeDirs, direction]);
+
+  const effectiveDirection: Direction = activeDirs.includes(direction) ? direction : activeDirs[0];
 
   const allIncidents = snapshot.intersections
     .flatMap((ix) => ix.incidents)
@@ -64,11 +75,11 @@ export function IncidentsView({ manager, snapshot }: IncidentsViewProps) {
                 </label>
                 <select
                   id="inc-dir"
-                  value={direction}
+                  value={effectiveDirection}
                   onChange={(e) => setDirection(e.target.value as Direction)}
                   className="w-full rounded-lg border border-[#243050] bg-[#0b0f1b] px-3 py-2 text-xs text-slate-100"
                 >
-                  {DIRECTIONS.map((d) => (
+                  {activeDirs.map((d) => (
                     <option key={d} value={d}>
                       {DIRECTION_LABELS[d]}
                     </option>

@@ -1,6 +1,6 @@
 import type { SimulationSnapshot } from '../engine/simulationManager';
 import { getCongestionMeta } from '../engine/trafficAnalysis';
-import { DIRECTIONS, DIRECTION_LABELS } from '../engine/types';
+import { DIRECTION_LABELS, type Direction, getActiveDirections } from '../engine/types';
 
 interface MonitoringViewProps {
   snapshot: SimulationSnapshot;
@@ -8,8 +8,10 @@ interface MonitoringViewProps {
 
 export function MonitoringView({ snapshot }: MonitoringViewProps) {
   const ix = snapshot.activeIntersection;
+  const activeDirs = getActiveDirections(ix.junctionType);
+  const isTJunction = ix.junctionType === 't_junction';
 
-  const heatColor = (dir: (typeof DIRECTIONS)[number]) => {
+  const heatColor = (dir: Direction) => {
     const m = ix.roadMetrics[dir];
     if (m.blocked) return 'rgba(239, 68, 68, 0.72)';
     if (m.density >= 75) return 'rgba(239, 68, 68, 0.65)';
@@ -39,15 +41,26 @@ export function MonitoringView({ snapshot }: MonitoringViewProps) {
           <div className="flex-1 flex items-center justify-center">
             <svg viewBox="0 0 320 320" className="w-full max-w-[320px] h-auto" role="img" aria-label="Intersection road congestion heatmap">
               <rect x="0" y="0" width="320" height="320" rx="12" fill="#0b0f1b" />
-              {/* North road heat zone */}
-              <rect x="118" y="14" width="84" height="104" rx="6" fill={heatColor('N')} />
-              <text x="160" y="54" textAnchor="middle" fill="#f8fafc" fontSize="11" fontWeight="700">NORTH</text>
-              <text x="160" y="72" textAnchor="middle" fill="#f8fafc" fontSize="13" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-                {ix.roadMetrics.N.density}%
-              </text>
-              <text x="160" y="90" textAnchor="middle" fill="#e2e8f0" fontSize="10" fontFamily="JetBrains Mono, monospace">
-                {ix.roadMetrics.N.waitingVehicles} wait
-              </text>
+              {/* North road heat zone (4-Way only) */}
+              {!isTJunction ? (
+                <>
+                  <rect x="118" y="14" width="84" height="104" rx="6" fill={heatColor('N')} />
+                  <text x="160" y="54" textAnchor="middle" fill="#f8fafc" fontSize="11" fontWeight="700">NORTH</text>
+                  <text x="160" y="72" textAnchor="middle" fill="#f8fafc" fontSize="13" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+                    {ix.roadMetrics.N.density}%
+                  </text>
+                  <text x="160" y="90" textAnchor="middle" fill="#e2e8f0" fontSize="10" fontFamily="JetBrains Mono, monospace">
+                    {ix.roadMetrics.N.waitingVehicles} wait
+                  </text>
+                </>
+              ) : (
+                <>
+                  <rect x="14" y="14" width="292" height="96" rx="8" fill="#111729" stroke="#1e2945" strokeWidth="1" />
+                  <text x="160" y="66" textAnchor="middle" fill="#64748b" fontSize="11" fontWeight="600">
+                    T-JUNCTION · NO NORTH ARM
+                  </text>
+                </>
+              )}
 
               {/* South road heat zone */}
               <rect x="118" y="202" width="84" height="104" rx="6" fill={heatColor('S')} />
@@ -93,7 +106,7 @@ export function MonitoringView({ snapshot }: MonitoringViewProps) {
 
         {/* Individual Road Telemetry Cards */}
         <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {DIRECTIONS.map((dir) => {
+          {activeDirs.map((dir) => {
             const m = ix.roadMetrics[dir];
             const meta = getCongestionMeta(m.congestion);
             const emCount = m.categories.ambulance + m.categories.fire_engine + m.categories.police;
@@ -140,7 +153,7 @@ export function MonitoringView({ snapshot }: MonitoringViewProps) {
                   <span>Car: {m.categories.car}</span>
                   <span>Bike: {m.categories.bike}</span>
                   <span>Bus: {m.categories.bus}</span>
-                  <span>Truck: {m.categories.truck}</span>
+                  <span>Lorry: {m.categories.truck}</span>
                   {emCount > 0 && <span className="text-red-400 font-semibold">Emerg: {emCount}</span>}
                 </div>
               </div>
@@ -170,7 +183,7 @@ export function MonitoringView({ snapshot }: MonitoringViewProps) {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1a2238]">
-              {DIRECTIONS.map((dir) => {
+              {activeDirs.map((dir) => {
                 const m = ix.roadMetrics[dir];
                 const meta = getCongestionMeta(m.congestion);
                 return (

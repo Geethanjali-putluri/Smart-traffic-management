@@ -21,10 +21,12 @@ import {
   type Incident,
   type IncidentType,
   type IntersectionState,
+  type JunctionType,
   type TrafficConfig,
   VEHICLE_SPECS,
   type VehicleType,
   formatClock,
+  getActiveDirections,
 } from './types';
 
 const CONFIG_STORAGE_KEY = 'smartflow_ai_config_v1';
@@ -41,11 +43,17 @@ export interface SimulationSnapshot {
   version: number;
 }
 
-const INTERSECTION_DEFS = [
-  { id: 'INT-01', name: 'Amaravati Central', zone: 'Secretariat Corridor', order: 0 },
-  { id: 'INT-02', name: 'Benz Circle Hub', zone: 'NH-16 Interchange', order: 1 },
-  { id: 'INT-03', name: 'Tech Park Junction', zone: 'IT SEZ Boulevard', order: 2 },
-] as const;
+const INTERSECTION_DEFS: readonly {
+  id: string;
+  name: string;
+  zone: string;
+  order: number;
+  junctionType: JunctionType;
+}[] = [
+  { id: 'INT-01', name: 'Amaravati Central', zone: 'Secretariat Corridor', order: 0, junctionType: 'four_way' },
+  { id: 'INT-02', name: 'Benz Circle Hub', zone: 'NH-16 Interchange', order: 1, junctionType: 'four_way' },
+  { id: 'INT-03', name: 'Tech Park Junction', zone: 'IT SEZ Boulevard', order: 2, junctionType: 't_junction' },
+];
 
 export function loadSavedConfig(): TrafficConfig {
   if (typeof window === 'undefined' || !window.localStorage) {
@@ -58,6 +66,7 @@ export function loadSavedConfig(): TrafficConfig {
     return {
       ...DEFAULT_CONFIG,
       ...parsed,
+      showVehicleLabels: parsed.showVehicleLabels ?? true,
       arrivalRates: {
         ...DEFAULT_CONFIG.arrivalRates,
         ...(parsed.arrivalRates ?? {}),
@@ -141,7 +150,16 @@ export class SimulationManager {
     };
 
     this.intersections = INTERSECTION_DEFS.map((def) =>
-      createIntersectionState(def.id, def.name, def.zone, def.order, 'adaptive', true, this.rngPerIx[def.id]),
+      createIntersectionState(
+        def.id,
+        def.name,
+        def.zone,
+        def.order,
+        'adaptive',
+        true,
+        this.rngPerIx[def.id],
+        def.junctionType,
+      ),
     );
 
     // Identical initial traffic & seed for Adaptive vs Fixed-Time benchmark comparison
@@ -244,6 +262,37 @@ export class SimulationManager {
     this.emit();
   }
 
+  public setIntersectionJunctionType(id: string, junctionType: JunctionType): void {
+    const idx = this.intersections.findIndex((i) => i.id === id);
+    if (idx === -1) return;
+    const prev = this.intersections[idx];
+    if (prev.junctionType === junctionType) return;
+    const rng = this.rngPerIx[id] ?? createSeededRng(1001 + idx * 1000);
+    const replacement = createIntersectionState(
+      prev.id,
+      prev.name,
+      prev.zone,
+      prev.corridorOrder,
+      prev.controlMode,
+      true,
+      rng,
+      junctionType,
+    );
+    recordHistorySample(replacement, this.getTwinFixedMetrics());
+    this.intersections[idx] = replacement;
+    this.pushAlert(
+      'info',
+      'system',
+      `${prev.name} layout switched to ${junctionType === 't_junction' ? 'T-Junction (3-Phase: East → West → South)' : '4-Way Junction (4-Phase: North → East → South → West)'}.`,
+      prev.id,
+    );
+    this.emit();
+  }
+
+  public toggleVehicleLabels(): void {
+    this.updateConfig({ showVehicleLabels: !this.config.showVehicleLabels });
+  }
+
   public addManualVehicle(direction: Direction, type: VehicleType, intersectionId?: string): boolean {
     const ix = intersectionId
       ? this.intersections.find((i) => i.id === intersectionId) ?? this.getActiveIntersection()
@@ -295,11 +344,12 @@ export class SimulationManager {
 
   public generateRandomTrafficBurst(): void {
     const ix = this.getActiveIntersection();
+    const activeDirs = getActiveDirections(ix.junctionType);
     const types: VehicleType[] = ['car', 'car', 'bike', 'bus', 'truck'];
     let added = 0;
-    const surgeDir = DIRECTIONS[Math.floor(this.rngMain() * DIRECTIONS.length)];
+    const surgeDir = activeDirs[Math.floor(this.rngMain() * activeDirs.length)];
     for (let i = 0; i < 8; i++) {
-      const dir = i < 4 ? surgeDir : DIRECTIONS[Math.floor(this.rngMain() * DIRECTIONS.length)];
+      const dir = i < 4 ? surgeDir : activeDirs[Math.floor(this.rngMain() * activeDirs.length)];
       const type = types[Math.floor(this.rngMain() * types.length)];
       if (trySpawnVehicle(ix, dir, type, this.rngMain)) {
         added += 1;

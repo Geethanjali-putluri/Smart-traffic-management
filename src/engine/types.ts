@@ -2,6 +2,26 @@ export type Direction = 'N' | 'S' | 'E' | 'W';
 
 export const DIRECTIONS: readonly Direction[] = ['N', 'S', 'E', 'W'];
 
+export type JunctionType = 'four_way' | 't_junction';
+
+export const JUNCTION_TYPE_LABELS: Record<JunctionType, string> = {
+  four_way: '4-Way Junction',
+  t_junction: 'T-Junction',
+};
+
+export const T_JUNCTION_DIRECTIONS: readonly Direction[] = ['E', 'W', 'S'];
+
+export function getActiveDirections(junctionType: JunctionType = 'four_way'): readonly Direction[] {
+  return junctionType === 't_junction' ? T_JUNCTION_DIRECTIONS : DIRECTIONS;
+}
+
+export const FOUR_WAY_CYCLE: readonly SignalPhaseId[] = ['N_ONLY', 'E_ONLY', 'S_ONLY', 'W_ONLY'];
+export const T_JUNCTION_CYCLE: readonly SignalPhaseId[] = ['E_ONLY', 'W_ONLY', 'S_ONLY'];
+
+export function getSignalCycle(junctionType: JunctionType = 'four_way'): readonly SignalPhaseId[] {
+  return junctionType === 't_junction' ? T_JUNCTION_CYCLE : FOUR_WAY_CYCLE;
+}
+
 export const DIRECTION_LABELS: Record<Direction, string> = {
   N: 'North',
   S: 'South',
@@ -68,7 +88,7 @@ export const VEHICLE_SPECS: Record<VehicleType, VehicleSpec> = {
     roofColor: '#78350f',
   },
   truck: {
-    label: 'Truck',
+    label: 'Lorry',
     length: 54,
     width: 23,
     maxSpeed: 76,
@@ -164,6 +184,8 @@ export interface SignalState {
   pendingReason: string | null;
   emergencyOverride: boolean;
   emergencyDirection: Direction | null;
+  emergencyVehicleId: string | null;
+  preemptionFastYellow: boolean;
   cycleCount: number;
   starvationTicks: Record<Direction, number>;
   greenTimeUsed: Record<Direction, number>;
@@ -246,6 +268,7 @@ export interface TrafficConfig {
   fixedGreenDuration: number; // seconds for fixed-time benchmark
   waitWeight: number; // fairness weighting factor vs demand
   simSpeed: number;   // 0.5 .. 4
+  showVehicleLabels: boolean;
 }
 
 export interface HistorySample {
@@ -288,6 +311,7 @@ export interface IntersectionState {
   name: string;
   zone: string;
   corridorOrder: number;
+  junctionType: JunctionType;
   controlMode: ControlMode;
   simTime: number;
   vehicles: Vehicle[];
@@ -361,10 +385,10 @@ export const PHASE_DIRECTIONS: Record<SignalPhaseId, readonly Direction[]> = {
 export const PHASE_LABELS: Record<SignalPhaseId, string> = {
   NS: 'North–South',
   EW: 'East–West',
-  N_ONLY: 'North Priority',
-  S_ONLY: 'South Priority',
-  E_ONLY: 'East Priority',
-  W_ONLY: 'West Priority',
+  N_ONLY: 'North',
+  S_ONLY: 'South',
+  E_ONLY: 'East',
+  W_ONLY: 'West',
 };
 
 export const ALTERNATIVE_ROUTES: Record<Direction, string> = {
@@ -383,11 +407,12 @@ export const DEFAULT_CONFIG: TrafficConfig = {
   },
   minGreen: 8,
   maxGreen: 28,
-  yellowDuration: 2.5,
-  allRedDuration: 1.5,
-  fixedGreenDuration: 15,
+  yellowDuration: 3.0,
+  allRedDuration: 0,
+  fixedGreenDuration: 12,
   waitWeight: 0.45,
   simSpeed: 1,
+  showVehicleLabels: true,
 };
 
 export function createEmptyCategoryCounts(): Record<VehicleType, number> {

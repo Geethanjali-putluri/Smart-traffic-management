@@ -3,12 +3,14 @@ import {
   DIRECTIONS,
   type Direction,
   type Incident,
+  type JunctionType,
   type RoadMetrics,
   type SignalState,
   STOP_LINE_S,
   VEHICLE_SPECS,
   type Vehicle,
   createEmptyCategoryCounts,
+  getActiveDirections,
   isEmergencyVehicle,
 } from './types';
 
@@ -148,21 +150,26 @@ export function computeRoadMetrics(
   return result;
 }
 
-export function getOverallTrafficStatus(metrics: Record<Direction, RoadMetrics>): {
+export function getOverallTrafficStatus(
+  metrics: Record<Direction, RoadMetrics>,
+  junctionType: JunctionType = 'four_way',
+): {
   congestedRoads: number;
+  totalRoads: number;
   avgDensity: number;
   avgWaitTime: number;
   avgQueueMeters: number;
   statusLabel: 'Optimal' | 'Moderate' | 'Congested' | 'Critical';
   level: CongestionLevel;
 } {
+  const activeDirs = getActiveDirections(junctionType);
   let congested = 0;
   let densitySum = 0;
   let waitWeightedSum = 0;
   let weightTotal = 0;
   let queueSum = 0;
 
-  for (const dir of DIRECTIONS) {
+  for (const dir of activeDirs) {
     const m = metrics[dir];
     if (m.congestion === 'high' || m.congestion === 'critical') {
       congested += 1;
@@ -173,13 +180,13 @@ export function getOverallTrafficStatus(metrics: Record<Direction, RoadMetrics>)
     queueSum += m.queueLengthMeters;
   }
 
-  const avgDensity = Math.round(densitySum / DIRECTIONS.length);
+  const avgDensity = Math.round(densitySum / activeDirs.length);
   const avgWaitTime = Number((waitWeightedSum / Math.max(1, weightTotal)).toFixed(1));
-  const avgQueueMeters = Math.round(queueSum / DIRECTIONS.length);
+  const avgQueueMeters = Math.round(queueSum / activeDirs.length);
 
   let statusLabel: 'Optimal' | 'Moderate' | 'Congested' | 'Critical' = 'Optimal';
   let level: CongestionLevel = 'low';
-  if (avgDensity >= 72 || congested >= 3) {
+  if (avgDensity >= 72 || congested >= Math.min(3, activeDirs.length)) {
     statusLabel = 'Critical';
     level = 'critical';
   } else if (avgDensity >= 48 || congested >= 2) {
@@ -192,6 +199,7 @@ export function getOverallTrafficStatus(metrics: Record<Direction, RoadMetrics>)
 
   return {
     congestedRoads: congested,
+    totalRoads: activeDirs.length,
     avgDensity,
     avgWaitTime,
     avgQueueMeters,

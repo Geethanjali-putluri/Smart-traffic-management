@@ -22,6 +22,7 @@ interface SidebarProps {
   onCloseMobile: () => void;
   emergencyCount: number;
   incidentCount: number;
+  preemptionActive?: boolean;
 }
 
 const ICONS: Record<NavSectionId, React.ComponentType<{ className?: string }>> = {
@@ -46,6 +47,7 @@ export function Sidebar({
   onCloseMobile,
   emergencyCount,
   incidentCount,
+  preemptionActive = false,
 }: SidebarProps) {
   const groups: ('Operations' | 'Intelligence' | 'System')[] = ['Operations', 'Intelligence', 'System'];
 
@@ -112,11 +114,24 @@ export function Sidebar({
                         />
                         <span className="truncate">{item.shortLabel}</span>
                       </span>
-                      {showAlertCount && (
+                      {item.id === 'emergency' && preemptionActive ? (
+                        <span
+                          data-testid="sidebar-preemption-badge"
+                          className="flex items-center gap-1 rounded-full bg-red-500/25 border border-red-400/60 px-1.5 py-0.5 text-[10px] font-bold uppercase text-red-300 animate-pulse"
+                        >
+                          <span className="h-1.5 w-1.5 rounded-full bg-red-400" />
+                          <span>Alert</span>
+                        </span>
+                      ) : item.id === 'signals' && preemptionActive ? (
+                        <span
+                          className="h-2 w-2 rounded-full bg-red-500 animate-pulse shrink-0"
+                          aria-label="Emergency preemption active"
+                        />
+                      ) : showAlertCount ? (
                         <span className="font-mono tabular-nums text-[11px] font-semibold text-red-400">
                           {countVal}
                         </span>
-                      )}
+                      ) : null}
                     </button>
                   </li>
                 );

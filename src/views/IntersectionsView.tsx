@@ -23,7 +23,7 @@ export function IntersectionsView({ manager, snapshot, onNavigate }: Intersectio
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {snapshot.intersections.map((ix) => {
-          const overall = getOverallTrafficStatus(ix.roadMetrics);
+          const overall = getOverallTrafficStatus(ix.roadMetrics, ix.junctionType);
           const meta = getCongestionMeta(overall.level);
           const isSelected = ix.id === snapshot.activeIntersectionId;
           const emCount = ix.vehicles.filter((v) => isEmergencyVehicle(v.type)).length;
@@ -42,7 +42,7 @@ export function IntersectionsView({ manager, snapshot, onNavigate }: Intersectio
                     {ix.name}
                   </h3>
                   <p className="text-xs text-slate-400">
-                    {ix.id} · {ix.zone}
+                    {ix.id} · {ix.junctionType === 't_junction' ? 'T-Junction' : '4-Way'} · {ix.zone}
                   </p>
                 </div>
                 <span className={`text-xs font-semibold ${meta.textClass}`}>

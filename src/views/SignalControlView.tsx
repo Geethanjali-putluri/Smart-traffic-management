@@ -1,6 +1,7 @@
 import { Cpu, ShieldCheck } from 'lucide-react';
+import { EmergencyPreemptionBanner } from '../components/EmergencyPreemptionBanner';
 import type { SimulationManager, SimulationSnapshot } from '../engine/simulationManager';
-import { DIRECTIONS, DIRECTION_LABELS, PHASE_LABELS } from '../engine/types';
+import { DIRECTION_LABELS, PHASE_LABELS, getActiveDirections } from '../engine/types';
 
 interface SignalControlViewProps {
   manager: SimulationManager;
@@ -10,12 +11,24 @@ interface SignalControlViewProps {
 export function SignalControlView({ manager, snapshot }: SignalControlViewProps) {
   const ix = snapshot.activeIntersection;
   const sig = ix.signal;
+  const activeDirs = getActiveDirections(ix.junctionType);
+  const cycleOrderLabel =
+    ix.junctionType === 't_junction'
+      ? 'East → West → South'
+      : 'North → East → South → West';
   const pct = sig.allocatedDuration > 0
     ? Math.max(0, Math.min(100, (sig.timer / sig.allocatedDuration) * 100))
     : 0;
 
   return (
     <div className="space-y-6">
+      {sig.emergencyOverride && sig.emergencyDirection && (
+        <EmergencyPreemptionBanner
+          direction={sig.emergencyDirection}
+          intersectionName={ix.name}
+          stage={sig.stage}
+        />
+      )}
       {/* Top Signal Controller Status */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-5 rounded-xl border border-[#1e2640] bg-[#101423] p-5 space-y-5">
@@ -81,8 +94,8 @@ export function SignalControlView({ manager, snapshot }: SignalControlViewProps)
             />
           </div>
 
-          <div className="grid grid-cols-4 gap-2 text-center">
-            {DIRECTIONS.map((dir) => {
+          <div className={`grid ${activeDirs.length === 3 ? 'grid-cols-3' : 'grid-cols-4'} gap-2 text-center`}>
+            {activeDirs.map((dir) => {
               const light = sig.lights[dir];
               const color =
                 light === 'green'
@@ -102,7 +115,7 @@ export function SignalControlView({ manager, snapshot }: SignalControlViewProps)
           <div className="flex items-center gap-2 text-xs text-slate-400 pt-1">
             <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
             <span>
-              Conflicting green interlocking active · Yellow {snapshot.config.yellowDuration}s · All-red {snapshot.config.allRedDuration}s
+              Strict single-road cycle: {cycleOrderLabel} · Yellow {snapshot.config.yellowDuration}s · Ambulance preemption 2s
             </span>
           </div>
         </div>
@@ -184,8 +197,8 @@ export function SignalControlView({ manager, snapshot }: SignalControlViewProps)
             </div>
           </div>
 
-          <div className="border-t border-[#1e2640] pt-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-            {DIRECTIONS.map((dir) => (
+          <div className={`border-t border-[#1e2640] pt-4 grid grid-cols-2 ${activeDirs.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-4'} gap-3 text-xs`}>
+            {activeDirs.map((dir) => (
               <div key={dir} className="rounded-lg bg-[#0b0f1b] border border-[#1a2238] px-3 py-2">
                 <div className="text-slate-400">{DIRECTION_LABELS[dir]} Starvation</div>
                 <div className="mt-1 font-mono tabular-nums text-sm font-semibold text-slate-100">

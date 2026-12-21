@@ -1,14 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Route, ShieldAlert, Siren, Square } from 'lucide-react';
 import { CorridorMap } from '../components/CorridorMap';
+import { EmergencyPreemptionBanner } from '../components/EmergencyPreemptionBanner';
 import type { SimulationManager, SimulationSnapshot } from '../engine/simulationManager';
 import {
-  DIRECTIONS,
   DIRECTION_LABELS,
   type Direction,
   VEHICLE_SPECS,
   type VehicleType,
   formatClock,
+  getActiveDirections,
 } from '../engine/types';
 
 interface EmergencyViewProps {
@@ -19,10 +20,25 @@ interface EmergencyViewProps {
 const EM_TYPES: VehicleType[] = ['ambulance', 'fire_engine', 'police'];
 
 export function EmergencyView({ manager, snapshot }: EmergencyViewProps) {
-  const [dir, setDir] = useState<Direction>('N');
-  const [type, setType] = useState<VehicleType>('ambulance');
   const [targetIx, setTargetIx] = useState<string>(snapshot.activeIntersectionId);
+  const targetIntersection =
+    snapshot.intersections.find((item) => item.id === targetIx) ?? snapshot.activeIntersection;
+  const activeDirs = getActiveDirections(targetIntersection.junctionType);
+
+  const [dir, setDir] = useState<Direction>(activeDirs[0]);
+  const [type, setType] = useState<VehicleType>('ambulance');
   const [corridorType, setCorridorType] = useState<VehicleType>('ambulance');
+
+  useEffect(() => {
+    if (!activeDirs.includes(dir)) {
+      setDir(activeDirs[0]);
+    }
+  }, [activeDirs, dir]);
+
+  const effectiveDir: Direction = activeDirs.includes(dir) ? dir : activeDirs[0];
+  const preemptedNodes = snapshot.intersections.filter(
+    (ix) => ix.signal.emergencyOverride && ix.signal.emergencyDirection,
+  );
 
   const allEvents = snapshot.intersections
     .flatMap((ix) => ix.emergencyEvents)
@@ -40,6 +56,15 @@ export function EmergencyView({ manager, snapshot }: EmergencyViewProps) {
 
   return (
     <div className="space-y-6">
+      {preemptedNodes.map((ix) => (
+        <EmergencyPreemptionBanner
+          key={ix.id}
+          direction={ix.signal.emergencyDirection!}
+          intersectionName={ix.name}
+          stage={ix.signal.stage}
+        />
+      ))}
+
       {/* Emergency Green Corridor Highlight */}
       <section className="space-y-4">
         <div className="rounded-xl border border-emerald-500/30 bg-[#101423] p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -149,11 +174,11 @@ export function EmergencyView({ manager, snapshot }: EmergencyViewProps) {
                 </label>
                 <select
                   id="em-dir"
-                  value={dir}
+                  value={effectiveDir}
                   onChange={(e) => setDir(e.target.value as Direction)}
                   className="w-full rounded-lg border border-[#243050] bg-[#0b0f1b] px-3 py-2 text-xs text-slate-100"
                 >
-                  {DIRECTIONS.map((d) => (
+                  {activeDirs.map((d) => (
                     <option key={d} value={d}>
                       {DIRECTION_LABELS[d]}
                     </option>
@@ -164,10 +189,12 @@ export function EmergencyView({ manager, snapshot }: EmergencyViewProps) {
 
             <button
               type="button"
-              onClick={() => manager.addManualVehicle(dir, type, targetIx)}
-              className="w-full rounded-lg bg-red-500 px-4 py-2 text-xs font-semibold text-white hover:bg-red-400 transition-colors cursor-pointer"
+              onClick={() => manager.addManualVehicle(effectiveDir, type, targetIx)}
+              className="w-full rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-500 transition-colors cursor-pointer"
             >
-              Dispatch {VEHICLE_SPECS[type].label} on {DIRECTION_LABELS[dir]} Road
+              {type === 'ambulance'
+                ? `Spawn Ambulance (${DIRECTION_LABELS[effectiveDir]})`
+                : `Dispatch ${VEHICLE_SPECS[type].label} (${DIRECTION_LABELS[effectiveDir]})`}
             </button>
           </div>
 

@@ -40,7 +40,7 @@ export function AnalyticsView({ snapshot }: AnalyticsViewProps) {
     { name: 'Cars', value: ix.categoryTotals.car },
     { name: 'Bikes', value: ix.categoryTotals.bike },
     { name: 'Buses', value: ix.categoryTotals.bus },
-    { name: 'Trucks', value: ix.categoryTotals.truck },
+    { name: 'Lorries', value: ix.categoryTotals.truck },
     {
       name: 'Emergency',
       value:
